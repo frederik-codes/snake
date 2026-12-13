@@ -5,7 +5,18 @@
   var GRID_SIZE = 20;
   var START_LENGTH = 3;
   var POINTS_PER_FOOD = 10;
-  var TICK_MS = 150;
+
+  // Geschwindigkeit (an einer Stelle einstellbar)
+  var START_SPEED = 1000 / 150; // Schritte pro Sekunde zu Rundenbeginn
+  var SPEED_STEP_FOOD = 5;      // nach so vielen gefressenen Futterstücken wird es schneller
+  var SPEED_FACTOR = 1.1;       // Steigerung je Stufe (1,1 = 10 % schneller)
+  var MAX_SPEED = 15;           // Höchstgeschwindigkeit in Schritten pro Sekunde
+
+  // Schrittdauer in ms nach `eaten` gefressenen Futterstücken
+  function tickMs(eaten) {
+    var speed = START_SPEED * Math.pow(SPEED_FACTOR, Math.floor(eaten / SPEED_STEP_FOOD));
+    return 1000 / Math.min(speed, MAX_SPEED);
+  }
 
   var DIRS = {
     up: { x: 0, y: -1 },
@@ -30,7 +41,8 @@
         queue: [], // gepufferte Richtungswechsel für die nächsten Takte
         food: null,
         score: 0,
-        status: 'running' // 'running' | 'gameover'
+        eaten: 0,
+        status: 'running' // 'running' | 'gameover' | 'won'
       };
       state.food = placeFood();
     }
@@ -83,7 +95,10 @@
       state.snake.unshift(next);
       if (eats) {
         state.score += POINTS_PER_FOOD;
+        state.eaten++;
         state.food = placeFood();
+        // Kein freies Feld mehr für Futter: Schlange füllt das Feld = Sieg
+        if (!state.food) state.status = 'won';
       } else {
         state.snake.pop();
       }
@@ -94,10 +109,11 @@
       getState: function () { return state; },
       setDirection: setDirection,
       tick: tick,
-      reset: reset
+      reset: reset,
+      getTickMs: function () { return tickMs(state.eaten); }
     };
   }
 
-  global.SnakeGame = { createGame: createGame, GRID_SIZE: GRID_SIZE, TICK_MS: TICK_MS };
+  global.SnakeGame = { createGame: createGame, GRID_SIZE: GRID_SIZE, tickMs: tickMs };
   if (typeof module !== 'undefined') module.exports = global.SnakeGame;
 })(typeof window !== 'undefined' ? window : globalThis);
