@@ -36,7 +36,7 @@
   function pause() {
     if (phase !== 'running') return;
     phase = 'paused';
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
     overlay.classList.add('paused');
     showOverlay('Pausiert', CONTROLS, 'P oder Esc zum Fortsetzen');
@@ -47,7 +47,13 @@
     phase = 'running';
     overlay.classList.add('hidden');
     overlay.classList.remove('paused');
-    timer = setInterval(step, SnakeGame.TICK_MS);
+    schedule();
+  }
+
+  // Schrittdauer wird je Schritt neu bestimmt (Geschwindigkeit steigt mit der Länge)
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(step, game.getTickMs());
   }
 
   function startRound() {
@@ -56,19 +62,22 @@
     overlay.classList.add('hidden');
     overlay.classList.remove('paused');
     render();
-    clearInterval(timer);
-    timer = setInterval(step, SnakeGame.TICK_MS);
+    schedule();
   }
 
   function step() {
     game.tick();
     render();
-    if (game.getState().status === 'gameover') {
-      clearInterval(timer);
+    var status = game.getState().status;
+    if (status !== 'running') {
+      clearTimeout(timer);
       timer = null;
       phase = 'gameover';
-      showOverlay('Game Over', 'Dein Punktestand: ' + game.getState().score,
+      showOverlay(status === 'won' ? 'Gewonnen!' : 'Game Over',
+        'Dein Punktestand: ' + game.getState().score,
         'Enter oder Leertaste für eine neue Runde');
+    } else {
+      schedule();
     }
   }
 
