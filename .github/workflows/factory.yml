@@ -1,24 +1,68 @@
-name: "Factory 2: Ticket bearbeiten"
-run-name: "Ticket #${{ github.event.client_payload.issue }}"
+name: "Factory: Ticket bearbeiten"
+run-name: "Ticket #${{ github.event.issue.number }}"
 
-# Wird von "Factory 1" gestartet. Zweigt von develop ab, lässt Claude das Ticket umsetzen,
-# eröffnet einen PR nach develop, setzt das Ticket auf "In review" und verlinkt den PR.
+# Startet, sobald an einem Issue das Label "claude" gesetzt wird.
+# Bearbeitet wird das Ticket nur, wenn es auf dem Board in "Ready" liegt:
+#   Ready -> In progress -> Branch von develop, Claude setzt um, PR nach develop -> In review (mit PR-Link)
+# Erneut starten: Ticket nach Ready schieben, Label "claude" entfernen und wieder setzen.
 on:
-  repository_dispatch:
-    types: [factory-ticket]
+  issues:
+    types: [labeled]
 
 concurrency:
-  group: factory-ticket-${{ github.event.client_payload.issue }}
+  group: factory-ticket-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 env:
   PROJECT_OWNER: frederik-codes
   PROJECT_NUMBER: "1"
   BASE_BRANCH: develop
-  ISSUE: ${{ github.event.client_payload.issue }}
+  ISSUE: ${{ github.event.issue.number }}
 
 jobs:
+  # 1) Liegt das Ticket in Ready? Dann auf In progress setzen.
+  check:
+    if: github.event.label.name == 'claude' && github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      go: ${{ steps.ready.outputs.go }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp .github/scripts/project.sh "$RUNNER_TEMP/project.sh"
+
+      - name: Prüfen, ob das Ticket in Ready liegt, und auf In progress setzen
+        id: ready
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PROJECT_TOKEN" ]]; then
+            echo "::error::Secret PROJECT_TOKEN fehlt (PAT mit Scope 'project')."
+            exit 1
+          fi
+          status=$(GH_TOKEN="$PROJECT_TOKEN" "$RUNNER_TEMP/project.sh" status "$ISSUE")
+          if [[ "$status" != "Ready" ]]; then
+            echo "Ticket #$ISSUE steht auf \"${status:-nicht auf dem Board}\", nicht auf Ready. Nichts zu tun."
+            GH_TOKEN="$GITHUB_TOKEN" gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
+              --body "⏸️ Die Factory hat das Ticket nicht übernommen: Es steht auf **${status:-nicht auf dem Board}**, nicht auf **Ready**. Schieb es nach Ready und setz das Label \`claude\` neu."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          GH_TOKEN="$PROJECT_TOKEN" "$RUNNER_TEMP/project.sh" set "$ISSUE" "In progress"
+          GH_TOKEN="$GITHUB_TOKEN" gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
+            --body "🏭 Claude hat das Ticket übernommen und auf **In progress** gesetzt. [Lauf ansehen]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+  # 2) Branch von develop, Claude setzt um, PR nach develop, Ticket auf In review.
   ticket:
+    needs: check
+    if: needs.check.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -27,10 +71,6 @@ jobs:
       issues: write
       id-token: write
     steps:
-      - name: Eingabe prüfen
-        run: |
-          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer: $ISSUE"; exit 1; }
-
       # Hilfsskript aus dem Stand der Workflow-Datei (main) sichern, dann develop auschecken.
       - uses: actions/checkout@v6
         with:
@@ -150,4 +190,4 @@ jobs:
           gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
             --body "❌ Die Factory ist bei diesem Ticket gescheitert. Das Ticket bleibt auf **In progress**. [Log ansehen]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
 
-          Zum erneuten Versuch: Ticket zurück auf **Ready** schieben."
+          Zum erneuten Versuch: Ticket nach **Ready** schieben, Label \`claude\` entfernen und neu setzen."

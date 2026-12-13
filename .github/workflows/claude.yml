@@ -4,7 +4,7 @@ name: Claude Code (PR-Feedback)
 # Claude arbeitet dann auf dem Branch des PRs weiter.
 #
 # Neue Tickets laufen NICHT hierüber, sondern über die Software Factory
-# (factory-dispatch.yml -> factory-ticket.yml -> factory-done.yml).
+# (factory.yml -> factory-done.yml).
 #
 # Hinweis: GitHub nimmt für Issue-/Kommentar-Events immer die Workflow-Datei vom
 # Default-Branch (main). Änderungen an dieser Datei müssen also nach main.
