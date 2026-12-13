@@ -4,6 +4,10 @@
 
   var game = SnakeGame.createGame();
   var renderer = SnakeRender.createRenderer(document.getElementById('canvas'));
+  var store = SnakeStorage.createHighscoreStore();
+  var highscore = store.load();
+  var newHighscore = false;
+  var highscoreEl = document.getElementById('highscore');
   var scoreEl = document.getElementById('score');
   var overlay = document.getElementById('overlay');
   var titleEl = document.getElementById('overlay-title');
@@ -29,7 +33,13 @@
 
   function render() {
     var s = game.getState();
+    if (s.score > highscore) {
+      highscore = s.score;
+      newHighscore = true;
+      store.save(highscore);
+    }
     scoreEl.textContent = s.score;
+    highscoreEl.textContent = highscore;
     renderer.draw(s);
   }
 
@@ -58,6 +68,7 @@
 
   function startRound() {
     game.reset();
+    newHighscore = false;
     phase = 'running';
     overlay.classList.add('hidden');
     overlay.classList.remove('paused');
@@ -73,8 +84,9 @@
       clearTimeout(timer);
       timer = null;
       phase = 'gameover';
-      showOverlay(status === 'won' ? 'Gewonnen!' : 'Game Over',
-        'Dein Punktestand: ' + game.getState().score,
+      var title = status === 'won' ? 'Gewonnen!' : 'Game Over';
+      showOverlay(newHighscore ? title + ' – Neuer Highscore!' : title,
+        'Dein Punktestand: ' + game.getState().score + ' · Highscore: ' + highscore,
         'Enter oder Leertaste für eine neue Runde');
     } else {
       schedule();
@@ -105,5 +117,5 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) pause(); });
 
   render();
-  showOverlay('Snake', CONTROLS, 'Enter oder Leertaste zum Starten');
+  showOverlay('Snake', 'Highscore: ' + highscore + ' · ' + CONTROLS, 'Enter oder Leertaste zum Starten');
 })();
