@@ -13,3 +13,4 @@ canvas { display: block; background: #000; border: 3px solid #f2f2f2; }
 .overlay h2 { margin: 0 0 0.5rem; font-size: 2rem; }
 .overlay p { margin: 0.25rem 0; }
 .help { color: #ddd; }
+.overlay.paused { background: rgba(0, 0, 0, 0.6); }
