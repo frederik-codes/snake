@@ -6,16 +6,24 @@
   var START_LENGTH = 3;
   var POINTS_PER_FOOD = 10;
 
-  // Geschwindigkeit (an einer Stelle einstellbar)
-  var START_SPEED = 1000 / 150; // Schritte pro Sekunde zu Rundenbeginn
-  var SPEED_STEP_FOOD = 5;      // nach so vielen gefressenen Futterstücken wird es schneller
-  var SPEED_FACTOR = 1.1;       // Steigerung je Stufe (1,1 = 10 % schneller)
-  var MAX_SPEED = 15;           // Höchstgeschwindigkeit in Schritten pro Sekunde
+  // Schwierigkeitsstufen (alle Geschwindigkeitswerte an einer Stelle)
+  //  startSpeed: Schritte pro Sekunde zu Rundenbeginn
+  //  stepFood:   nach so vielen gefressenen Futterstücken wird es schneller
+  //  factor:     Steigerung je Stufe (1,1 = 10 % schneller)
+  //  maxSpeed:   Höchstgeschwindigkeit in Schritten pro Sekunde
+  var LEVELS = {
+    easy:   { id: 'easy',   label: 'Leicht', startSpeed: 5,          stepFood: 5, factor: 1.05, maxSpeed: 10 },
+    normal: { id: 'normal', label: 'Normal', startSpeed: 1000 / 150, stepFood: 5, factor: 1.1,  maxSpeed: 15 },
+    hard:   { id: 'hard',   label: 'Schwer', startSpeed: 10,         stepFood: 4, factor: 1.15, maxSpeed: 22 }
+  };
+  var LEVEL_ORDER = ['easy', 'normal', 'hard'];
+  var DEFAULT_LEVEL = 'normal';
 
   // Schrittdauer in ms nach `eaten` gefressenen Futterstücken
-  function tickMs(eaten) {
-    var speed = START_SPEED * Math.pow(SPEED_FACTOR, Math.floor(eaten / SPEED_STEP_FOOD));
-    return 1000 / Math.min(speed, MAX_SPEED);
+  function tickMs(eaten, levelId) {
+    var l = LEVELS[levelId] || LEVELS[DEFAULT_LEVEL];
+    var speed = l.startSpeed * Math.pow(l.factor, Math.floor(eaten / l.stepFood));
+    return 1000 / Math.min(speed, l.maxSpeed);
   }
 
   var DIRS = {
@@ -29,6 +37,7 @@
   function createGame(rng) {
     rng = rng || Math.random;
     var state;
+    var level = DEFAULT_LEVEL;
 
     function reset() {
       var mid = Math.floor(GRID_SIZE / 2);
@@ -110,10 +119,13 @@
       setDirection: setDirection,
       tick: tick,
       reset: reset,
-      getTickMs: function () { return tickMs(state.eaten); }
+      getTickMs: function () { return tickMs(state.eaten, level); },
+      getLevel: function () { return level; },
+      setLevel: function (id) { if (LEVELS[id]) level = id; }
     };
   }
 
-  global.SnakeGame = { createGame: createGame, GRID_SIZE: GRID_SIZE, tickMs: tickMs };
+  global.SnakeGame = { createGame: createGame, GRID_SIZE: GRID_SIZE, tickMs: tickMs,
+    LEVELS: LEVELS, LEVEL_ORDER: LEVEL_ORDER, DEFAULT_LEVEL: DEFAULT_LEVEL };
   if (typeof module !== 'undefined') module.exports = global.SnakeGame;
 })(typeof window !== 'undefined' ? window : globalThis);
