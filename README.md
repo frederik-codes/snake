@@ -4,7 +4,7 @@ Einfaches Snake-Spiel für den Browser – reines HTML, CSS und JavaScript, ohne
 
 ## Starten
 
-`index.html` im Desktop-Browser öffnen. Auf dem Startbildschirm mit **Enter** oder **Leertaste** die Runde starten.
+`index.html` im Desktop-Browser öffnen. Auf dem Startbildschirm mit **←/→** (oder A/D) die Schwierigkeitsstufe wählen, dann mit **Enter** oder **Leertaste** die Runde starten.
 
 ## Steuerung
 
@@ -20,9 +20,21 @@ Einfaches Snake-Spiel für den Browser – reines HTML, CSS und JavaScript, ohne
 - Je 5 gefressene Futterstücke wird das Spiel etwa 10 % schneller (Start: ca. 6,7 Schritte pro Sekunde, Höchstgeschwindigkeit: 15 Schritte pro Sekunde). Bei einem Neustart beginnt wieder die Startgeschwindigkeit.
 - Füllt die Schlange das gesamte Spielfeld (kein freies Feld mehr für Futter), ist die Runde gewonnen. Der Endbildschirm zeigt dann „Gewonnen!“ statt „Game Over“, dazu Punktestand und Neustart-Hinweis.
 
+## Schwierigkeitsstufen
+
+Auf dem Startbildschirm (und nach dem Game Over) wählst du mit **←/→** bzw. **A/D** zwischen „Leicht“, „Normal“ (vorausgewählt) und „Schwer“. Die gewählte Stufe steht während der Runde oben im Kopfbereich.
+
+| Stufe | Start (Schritte/s) | Steigerung | Höchstgeschwindigkeit (Schritte/s) |
+|---|---|---|---|
+| Leicht | 5 | +5 % je 5 Futterstücke | 10 |
+| Normal | ca. 6,7 | +10 % je 5 Futterstücke | 15 |
+| Schwer | 10 | +15 % je 4 Futterstücke | 22 |
+
+Die zuletzt gewählte Stufe bleibt im `localStorage` erhalten (Neuladen, Game Over). Der Highscore wird je Stufe getrennt gespeichert und angezeigt; ein früherer Highscore gilt als Highscore der Stufe „Normal“.
+
 ## Einstellungen
 
-Startgeschwindigkeit, Steigerung und Höchstgeschwindigkeit stehen als Konstanten (`START_SPEED`, `SPEED_STEP_FOOD`, `SPEED_FACTOR`, `MAX_SPEED`) am Anfang von `src/game.js`.
+Die Werte aller Stufen (Startgeschwindigkeit, Steigerung, Höchstgeschwindigkeit) stehen als Konstante `LEVELS` am Anfang von `src/game.js`.
 
 ## Aufbau
 
