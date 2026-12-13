@@ -1,14 +1,14 @@
-name: Claude Code
+name: Claude Code (PR-Feedback)
 
-# Claude startet, wenn
-#  - an einem Issue das Label "claude" gesetzt wird (Issue-Text = Auftrag), oder
-#  - in einem Issue/PR-Kommentar oder Review "@claude" steht.
-# Claude arbeitet auf einem Branch von develop und eröffnet am Ende einen PR nach develop.
+# Nacharbeiten an PRs: "@claude ..." in einem PR-Kommentar oder Review.
+# Claude arbeitet dann auf dem Branch des PRs weiter.
+#
+# Neue Tickets laufen NICHT hierüber, sondern über die Software Factory
+# (factory-dispatch.yml -> factory-ticket.yml -> factory-done.yml).
+#
 # Hinweis: GitHub nimmt für Issue-/Kommentar-Events immer die Workflow-Datei vom
 # Default-Branch (main). Änderungen an dieser Datei müssen also nach main.
 on:
-  issues:
-    types: [labeled]
   issue_comment:
     types: [created]
   pull_request_review_comment:
@@ -19,8 +19,7 @@ on:
 jobs:
   claude:
     if: |
-      (github.event_name == 'issues' && github.event.label.name == 'claude') ||
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude'))
     runs-on: ubuntu-latest
@@ -38,23 +37,12 @@ jobs:
           fetch-depth: 1
 
       - name: Run Claude Code
-        id: claude
         uses: anthropics/claude-code-action@v1
-        env:
-          # für "gh pr create" in Claudes Shell
-          GH_TOKEN: ${{ github.token }}
         with:
           # Claude Pro/Max: Token mit `claude setup-token` erzeugen und als Secret hinterlegen.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Alternativ mit API-Key (dann die Zeile oben auskommentieren):
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-
-          label_trigger: "claude"
-
-          # Neue Claude-Branches werden immer von develop abgezweigt.
           base_branch: "develop"
-
           claude_args: |
             --max-turns 40
-            --allowedTools "Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*)"
-            --append-system-prompt "Wenn du für ein Issue Code geändert und auf einen Branch gepusht hast, eröffne anschließend mit gh pr create einen Pull Request gegen develop (gh pr create --base develop). Titel: kurze Zusammenfassung. Beschreibung: was geändert wurde und 'Closes #<Issue-Nummer>'. Verlinke den PR danach in deinem Kommentar."

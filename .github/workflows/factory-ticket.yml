@@ -1,0 +1,153 @@
+name: "Factory 2: Ticket bearbeiten"
+run-name: "Ticket #${{ github.event.client_payload.issue }}"
+
+# Wird von "Factory 1" gestartet. Zweigt von develop ab, lässt Claude das Ticket umsetzen,
+# eröffnet einen PR nach develop, setzt das Ticket auf "In review" und verlinkt den PR.
+on:
+  repository_dispatch:
+    types: [factory-ticket]
+
+concurrency:
+  group: factory-ticket-${{ github.event.client_payload.issue }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_OWNER: frederik-codes
+  PROJECT_NUMBER: "1"
+  BASE_BRANCH: develop
+  ISSUE: ${{ github.event.client_payload.issue }}
+
+jobs:
+  ticket:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - name: Eingabe prüfen
+        run: |
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer: $ISSUE"; exit 1; }
+
+      # Hilfsskript aus dem Stand der Workflow-Datei (main) sichern, dann develop auschecken.
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+      - run: cp .github/scripts/project.sh "$RUNNER_TEMP/project.sh"
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+
+      - name: Ticket laden und Branch anlegen
+        id: ticket
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue view "$ISSUE" -R "$GITHUB_REPOSITORY" --json title,body,url > "$RUNNER_TEMP/issue.json"
+          title=$(jq -r .title "$RUNNER_TEMP/issue.json")
+          {
+            echo "title<<__TITLE__"
+            echo "$title"
+            echo "__TITLE__"
+            echo "body<<__BODY__"
+            jq -r '.body // ""' "$RUNNER_TEMP/issue.json"
+            echo "__BODY__"
+          } >> "$GITHUB_OUTPUT"
+          branch="claude/issue-$ISSUE"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          git checkout -B "$branch"
+          mkdir -p .factory
+
+      - name: Claude setzt das Ticket um
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: |
+            --max-turns 60
+          prompt: |
+            Du arbeitest in der Software Factory des Repos ${{ github.repository }}.
+            Setze das folgende Ticket #${{ env.ISSUE }} vollständig im Arbeitsverzeichnis um.
+
+            Titel: ${{ steps.ticket.outputs.title }}
+
+            Beschreibung:
+            ${{ steps.ticket.outputs.body }}
+
+            Regeln:
+            - Du bist auf dem Branch ${{ steps.ticket.outputs.branch }}, abgezweigt von ${{ env.BASE_BRANCH }}.
+            - Ändere nur Dateien, die das Ticket verlangt.
+            - Führe KEIN git commit, git push und kein gh pr create aus. Das erledigt der Workflow nach dir.
+            - Schreibe zum Schluss eine kurze PR-Beschreibung auf Deutsch (Markdown) in die Datei
+              .factory/pr-beschreibung.md: was du geändert hast, getroffene Annahmen, offene Punkte.
+              Keine Überschrift mit dem Titel, kein "Closes #..." – beides ergänzt der Workflow.
+
+      - name: Committen und pushen
+        id: push
+        env:
+          TITLE: ${{ steps.ticket.outputs.title }}
+          BRANCH: ${{ steps.ticket.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if [[ -f .factory/pr-beschreibung.md ]]; then
+            mv .factory/pr-beschreibung.md "$RUNNER_TEMP/pr-beschreibung.md"
+          else
+            echo "_Claude hat keine PR-Beschreibung hinterlassen._" > "$RUNNER_TEMP/pr-beschreibung.md"
+          fi
+          rmdir .factory 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet && [[ "$(git rev-list --count "origin/$BASE_BRANCH..HEAD")" == "0" ]]; then
+            echo "::error::Claude hat keine Änderungen erzeugt."
+            exit 1
+          fi
+          git diff --cached --quiet || git commit -m "$TITLE (#$ISSUE)"
+          git push --force -u origin "$BRANCH"
+
+      - name: PR nach develop eröffnen
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.ticket.outputs.title }}
+          BRANCH: ${{ steps.ticket.outputs.branch }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Closes #$ISSUE"
+            echo
+            cat "$RUNNER_TEMP/pr-beschreibung.md"
+            echo
+            echo "---"
+            echo "🤖 Erstellt von der Software Factory ([Lauf]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID))"
+          } > "$RUNNER_TEMP/pr-body.md"
+          url=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE_BRANCH" --state open --json url --jq '.[0].url // ""')
+          if [[ -z "$url" ]]; then
+            url=$(gh pr create -R "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$BRANCH" \
+              --title "$TITLE (#$ISSUE)" --body-file "$RUNNER_TEMP/pr-body.md")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Ticket auf In review setzen und PR verlinken
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+        run: |
+          set -euo pipefail
+          GH_TOKEN="$PROJECT_TOKEN" "$RUNNER_TEMP/project.sh" set "$ISSUE" "In review"
+          GH_TOKEN="$GITHUB_TOKEN" gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
+            --body "✅ Fertig zur Prüfung: $PR_URL – Ticket steht auf **In review**."
+
+      - name: Fehler im Ticket melden
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
+            --body "❌ Die Factory ist bei diesem Ticket gescheitert. Das Ticket bleibt auf **In progress**. [Log ansehen]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+          Zum erneuten Versuch: Ticket zurück auf **Ready** schieben."
