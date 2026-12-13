@@ -8,7 +8,8 @@ Einfaches Snake-Spiel für den Browser – reines HTML, CSS und JavaScript, ohne
 
 ## Steuerung
 
-- **Pfeiltasten**: Richtung der Schlange ändern (eine direkte Umkehr um 180° wird ignoriert)
+- **Pfeiltasten oder W/A/S/D**: Richtung der Schlange ändern (eine direkte Umkehr um 180° wird ignoriert)
+- **P oder Esc**: Runde pausieren und an derselben Stelle fortsetzen. Während der Pause werden Richtungseingaben ignoriert. Verliert das Browserfenster den Fokus, pausiert das Spiel automatisch.
 - **Enter / Leertaste**: Spiel starten bzw. nach dem Game Over neu starten
 
 ## Regeln
